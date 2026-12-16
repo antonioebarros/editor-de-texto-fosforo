@@ -22,12 +22,6 @@ Execute `python3 notas.py` ou `python3 notas.py arquivo.md`. Para adicionar ao m
 
 Use arquivos de texto UTF-8. A gravação usa QSaveFile para substituição atômica. O editor não sincroniza notas e não oferece criptografia. A área de transferência segue as configurações do desktop.
 
-## Atualizar pelo GitHub
-
-Publique o projeto num repositório confiável com a branch estável `main`. Instale usando `git clone https://github.com/USUARIO/REPOSITORIO.git`, entre na pasta clonada e execute `./instalar.sh`. Guarde notas fora dessa pasta.
-
-Em **••• → Atualizar programa**, o Notas consulta o remoto HTTPS `origin` e incorpora a ponta da `main` somente por avanço direto do Git. Reabra o app após o aviso. O botão acompanha commits na main, inclusive os que não receberam uma tag de lançamento. Publique desenvolvimento em outra branch. O aplicativo confia no remoto e não verifica assinaturas. Dependências do sistema são gerenciadas pela distribuição. Arquivos ZIP sem histórico Git não permitem atualizar.
-
 ## Testes sem interface gráfica
 
 ```sh
