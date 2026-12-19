@@ -171,6 +171,28 @@ class TestNotas(unittest.TestCase):
         self.assertTrue(w.topo.isVisible() and w.rodape.isVisible())
         self.assertEqual(w.texto(),'Leitura')
 
+    def test_vidro_foco(self):
+        w = self.w
+        w.carregar()
+        def opacidade():
+            imagem = w.grab().toImage()
+            return imagem.pixelColor(imagem.rect().center()).alpha()
+
+        with patch.object(w, 'blur'):
+            self.assertEqual(w.vidro_foco, 68)
+            w.modo_foco()
+            try:
+                for _ in range(2):
+                    self.assertLess(opacidade(), 100)
+                    w.previa.click()
+                w.vidro_foco = 0
+                self.assertEqual(opacidade(), 255)
+                w.vidro_foco = 68
+                w.blur = None
+                self.assertTrue(140 <= opacidade() < 155)
+            finally:
+                w.modo_foco()
+
     def test_legado(self):
         from imagens import Anexos, LINK
         anexos = Anexos()
@@ -214,11 +236,20 @@ class TestNotas(unittest.TestCase):
         w.aparencia()
         outra = Notas()
         self.assertEqual((outra.nome,outra.luz),('Lavanda',35))
+        w.activateWindow()
+        w.ed.setFocus()
         for largura in [440,1000]:
             w.resize(largura,500)
             app.processEvents()
             self.assertFalse(w.grab().isNull())
             self.assertLessEqual(w.width(),largura)
+            self.assertTrue(w.salvar_btn.isVisible())
+            self.assertEqual(w.previa.isVisible(), largura == 1000)
+            self.assertEqual(w.foco_btn.isVisible(), largura == 1000)
+            tecla(w.ed, Qt.Key.Key_R, Qt.KeyboardModifier.ControlModifier)
+            self.assertIs(w.pilha.currentWidget(), w.leitura)
+            tecla(w.leitura, Qt.Key.Key_R, Qt.KeyboardModifier.ControlModifier)
+            self.assertIs(w.pilha.currentWidget(), w.ed)
 
 if __name__=='__main__':
     unittest.main()

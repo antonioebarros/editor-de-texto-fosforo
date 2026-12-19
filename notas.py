@@ -23,7 +23,7 @@ from memoria import Memoria
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QInputDialog
 from escrita import Editor, Leitura, Markdown, Dicionario
-from tema import Moldura, CORES, estilo
+from tema import Moldura, CORES, estilo, icone_foco
 
 class Atualizar(QThread):
     resultado = pyqtSignal(str)
@@ -79,16 +79,17 @@ class Notas(Moldura):
         layout.setSpacing(6)
         self.topo = QWidget()
         topo = QHBoxLayout(self.topo)
-        topo.setContentsMargins(0,0,0,0)
+        topo.setContentsMargins(4,6,0,6)
         layout.addWidget(self.topo)
         self.logo = QLabel('▂▅▇▅▂')
         topo.addWidget(self.logo)
-        topo.addWidget(QLabel('Notas',objectName='nome'))
-        self.titulo = QLabel()
+        self.marca = QLabel('Notas',objectName='nome')
+        topo.addWidget(self.marca)
+        self.titulo = QLabel(objectName='documento')
         self.titulo.setTextFormat(Qt.TextFormat.PlainText)
         self.titulo.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
         topo.addWidget(self.titulo,1)
-        topo.setSpacing(6)
+        topo.setSpacing(8)
         controles = QHBoxLayout()
         controles.setSpacing(2)
 
@@ -102,15 +103,21 @@ class Notas(Moldura):
         self.previa = botao('Prévia',self.alternar)
         self.previa.setCheckable(True)
         self.salvar_btn = botao('Salvar',self.salvar,'salvar')
-        self.imagem_btn = botao('+ Imagem',self.inserir_imagem)
-        self.imagem_btn.setToolTip('Inserir imagem (Ctrl+Shift+I)')
-        self.extras = [botao('Nova',self.nova),botao('Abrir',self.abrir),
-                       self.previa,botao('Aparência',self.aparencia)]
-        for b in [*self.extras[:2], self.salvar_btn, self.imagem_btn, *self.extras[2:]]:
-            topo.addWidget(b)
-        mais = botao('•••')
+        self.salvar_btn.setToolTip('Salvar (Ctrl+S)')
+        self.previa.setToolTip('Alternar prévia (Ctrl+R)')
+        self.foco_btn = botao('',self.modo_foco,'foco')
+        self.foco_btn.setIcon(icone_foco())
+        self.foco_btn.setAccessibleName('Modo foco')
+        self.foco_btn.setToolTip('Modo foco (F11)')
+        mais = botao('•••',nome='mais')
         mais.setAccessibleName('Mais ações')
-        topo.addWidget(mais)
+        mais.setToolTip('Mais ações')
+        for b in (self.foco_btn, self.previa, self.salvar_btn, mais):
+            b.setFixedHeight(32)
+            if b in (mais, self.foco_btn):
+                b.setFixedWidth(34)
+            topo.addWidget(b)
+        topo.addSpacing(4)
         topo.addLayout(controles)
         menu = QMenu(self)
         mais.setMenu(menu)
@@ -133,10 +140,10 @@ class Notas(Moldura):
         self.pilha.addWidget(self.leitura)
         self.rodape = QWidget()
         rodape = QHBoxLayout(self.rodape)
-        rodape.setContentsMargins(0,0,0,0)
         layout.addWidget(self.rodape)
         self.pos = QLabel(objectName='meta')
         self.estado = QLabel(objectName='meta')
+        rodape.setContentsMargins(6,3,6,2)
         rodape.addWidget(self.pos)
         rodape.addStretch()
         rodape.addWidget(self.estado)
@@ -147,6 +154,7 @@ class Notas(Moldura):
             self.ed.dic = None
         self.ed.corrigir = bool(self.ed.dic) and self.cfg.value('corretor',True,type=bool)
         self.md = Markdown(self.ed)
+        formato = QMenu('Formatação',menu)
         for nome, tecla, func in [
             ('Modo foco','F11',self.modo_foco),
             ('Nova nota','Ctrl+N',self.nova),('Abrir…','Ctrl+O',self.abrir),
@@ -156,31 +164,37 @@ class Notas(Moldura):
             ('Marca-texto','Ctrl+Shift+H',self.destacar),
             ('Negrito','Ctrl+B',lambda:self.marcar('**')),('Itálico','Ctrl+I',lambda:self.marcar('*')),
             ('Código','Ctrl+K',lambda:self.marcar('`'))]:
-            a = menu.addAction(nome)
+            if tecla in ('Ctrl+N','Ctrl+Shift+I'):
+                menu.addSeparator()
+            if tecla == 'Ctrl+Shift+H':
+                menu.addMenu(formato)
+            a = (formato if tecla in ('Ctrl+Shift+H','Ctrl+B','Ctrl+I','Ctrl+K') else menu).addAction(nome)
             a.setShortcut(tecla)
             a.triggered.connect(lambda _,f=func:f())
             self.addAction(a)
         QShortcut('Esc',self,activated=self.escapar)
         menu.addSeparator()
         menu.addAction('Aparência',self.aparencia)
-        dinamico = menu.addAction('Markdown dinâmico')
+        preferencias = menu.addMenu('Preferências')
+        dinamico = preferencias.addAction('Markdown dinâmico')
         dinamico.setCheckable(True)
         dinamico.setChecked(True)
         dinamico.toggled.connect(self.md.ativar)
-        ort = menu.addAction('Ortografia pt-BR' if self.ed.dic else 'Instale libhunspell 1.7')
+        ort = preferencias.addAction('Ortografia pt-BR' if self.ed.dic else 'Instale libhunspell 1.7')
         ort.setEnabled(bool(self.ed.dic))
         ort.setCheckable(True)
         ort.setChecked(self.ed.corrigir)
         ort.toggled.connect(self.corrigir)
         menu.addSeparator()
         self.memoria = Memoria()
-        self.auto = menu.addAction('Salvar automaticamente')
+        self.auto = preferencias.addAction('Salvar automaticamente')
         self.auto.setCheckable(True)
         self.auto.setChecked(self.cfg.value('auto',True,type=bool))
         self.auto.toggled.connect(lambda ativo:self.cfg.setValue('auto',ativo))
-        menu.addAction('Histórico desta nota…',self.historico)
-        menu.addAction('Limpar histórico desta nota…',self.limpar_historico)
-        menu.addAction('Recuperar rascunhos…',lambda:self.recuperar())
+        arquivos = menu.addMenu('Histórico e recuperação')
+        arquivos.addAction('Histórico desta nota…',self.historico)
+        arquivos.addAction('Limpar histórico desta nota…',self.limpar_historico)
+        arquivos.addAction('Recuperar rascunhos…',lambda:self.recuperar())
         menu.addAction('Verificar imagens',lambda:self.verificar())
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -196,9 +210,9 @@ class Notas(Moldura):
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
-        for b, limite in zip(self.extras,[850,760,670,920]):
-            b.setVisible(self.width() >= limite)
-        self.imagem_btn.setVisible(self.width() >= 540)
+        self.previa.setVisible(self.width() >= 590)
+        self.foco_btn.setVisible(self.width() >= 510)
+        self.marca.setVisible(self.width() >= 480)
 
     def inserir_imagem(self):
         seletor = Seletor(self)
@@ -235,6 +249,7 @@ class Notas(Moldura):
         self.cor = CORES[self.nome]
         self.luz = self.numero('brilho',50,0,100)
         self.vidro = self.numero('vidro',17,0,30)
+        self.vidro_foco = self.numero('vidro_foco',68 if self.vidro else 0,0,75)
         QApplication.instance().setStyleSheet(estilo(self.cor))
         self.logo.setStyleSheet('color:'+self.cor+';font:11px monospace')
         self.fonte()
@@ -293,14 +308,18 @@ class Notas(Moldura):
                     self.luz=n
                     self.update()
                 else:
-                    self.vidro=n
+                    if chave == 'vidro_foco':
+                        self.vidro_foco = n
+                    else:
+                        self.vidro = n
                     self.ajustar()
             mudar(valor)
             s.valueChanged.connect(mudar)
         faixa('brilho','Brilho ambiente',self.luz,100)
         faixa('vidro','Transparência do vidro',self.vidro,30)
+        faixa('vidro_foco','Transparência no modo foco',self.vidro_foco,75)
         if not self.blur:
-            v.addWidget(QLabel('Desfoque indisponível. Painel sólido ativo.'))
+            v.addWidget(QLabel('Sem desfoque. Fundo normal sólido e foco limitado a 45%.'))
         v.addWidget(QLabel('Fonte e tamanho da escrita'))
         linha = QHBoxLayout()
         v.addLayout(linha)
@@ -327,7 +346,7 @@ class Notas(Moldura):
 
     def status(self):
         c = self.ed.textCursor()
-        self.pos.setText(f'Ln {c.blockNumber()+1}   Col {c.columnNumber()+1}   ·   Markdown')
+        self.pos.setText(f'Linha {c.blockNumber()+1}  ·  Coluna {c.columnNumber()+1}')
         alterado = self.ed.document().isModified()
         nome = self.arquivo.name if self.arquivo else 'Sem título'
         self.titulo.setText(('●  ' if alterado else '')+nome)
@@ -343,6 +362,9 @@ class Notas(Moldura):
 
     def modo_foco(self):
         self.foco = not self.foco
+        self.pilha.setStyleSheet(
+            'QPlainTextEdit,QTextBrowser {background:transparent; border:none; padding:12px}'
+            if self.foco else '')
         self.topo.setVisible(not self.foco)
         self.rodape.setVisible(not self.foco)
         self.sair_busca()
@@ -414,7 +436,6 @@ class Notas(Moldura):
             self.leitura.document().setMarkdown(texto,
                 QTextDocument.MarkdownFeature.MarkdownDialectGitHub | QTextDocument.MarkdownFeature.MarkdownNoHTML)
             self.leitura.destacar()
-        self.imagem_btn.setEnabled(not ler)
         self.previa.setText('Editar' if ler else 'Prévia')
         self.pilha.setCurrentIndex(int(ler))
         self.sair_busca()
